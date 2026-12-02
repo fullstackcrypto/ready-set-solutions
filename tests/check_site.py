@@ -34,6 +34,9 @@ for page in PAGES:
     html = page.read_text(encoding="utf-8")
     policy = csp(html)
     check(policy, f"{name}: missing Content-Security-Policy")
+    referrer_policy = "strict-origin-when-cross-origin" if page.name == "contact.html" else "no-referrer"
+    check(f'<meta name="referrer" content="{referrer_policy}">' in html, f"{name}: missing referrer policy")
+    check("connect-src 'none'" in policy and "frame-src 'none'" in policy, f"{name}: unexpected connection or frame policy")
     check("default-src 'self'" in policy, f"{name}: CSP lacks default-src 'self'")
     check("object-src 'none'" in policy, f"{name}: CSP lacks object-src 'none'")
     check("base-uri 'self'" in policy, f"{name}: CSP lacks base-uri 'self'")
@@ -70,6 +73,7 @@ for name in ("indoor.html", "outdoor.html", "reviews.html", "services/index.html
     html = read(name)
     check(f'<meta http-equiv="refresh" content="0; url={SITE}">' in html, f"{name}: must redirect to the homepage")
     check(f'<link rel="canonical" href="{SITE}">' in html, f"{name}: canonical must be the homepage")
+    check("noindex" in html, f"{name}: retired page must be noindex")
 for page in PAGES:
     check(not re.search(r"smart home|handyman", page.read_text(encoding="utf-8"), re.I),
           f"{page.relative_to(ROOT)}: retired service wording found")
@@ -83,6 +87,8 @@ check('method="POST"' in contact, "contact.html: form must POST")
 check("form-action https://formsubmit.co" in csp(contact), "contact.html: CSP form-action must be FormSubmit only")
 check('name="_honey"' in contact, "contact.html: honeypot field missing")
 check('type="file"' not in contact and "multipart/form-data" not in contact, "contact.html: file uploads not allowed")
+check('type="tel"' not in contact, "contact.html: unnecessary phone collection")
+check('name="_captcha" value="false"' not in contact, "contact.html: CAPTCHA must not be disabled")
 check('name="_next" value="https://readyset.charleysllc.com/thank-you.html"' in contact, "contact.html: _next redirect changed")
 check('name="_cc"' not in contact and 'name="_autoresponse"' not in contact, "contact.html: unexpected FormSubmit forwarding field")
 check(re.search(r'name="Permission to contact"[^>]*required', contact), "contact.html: consent checkbox must be required")
@@ -107,6 +113,8 @@ check("FormSubmit" in privacy, "privacy.html: must name the form provider")
 check("readyset@charleysllc.com" in privacy, "privacy.html: contact email missing")
 index = read("index.html")
 check(re.search(r"not a licensed contractor", index, re.I), "index.html: license disclosure missing")
+check("Stripe-hosted invoice" in index and "verification codes" in index, "index.html: payment safety notice missing")
+check(not (ROOT / "OPERATIONS.md").exists(), "Internal operations document must not be published")
 
 # --- Structured data --------------------------------------------------------
 blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', index, re.S)
